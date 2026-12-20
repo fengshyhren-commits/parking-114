@@ -1,0 +1,66 @@
+name: Import parking handbook
+on:
+  push:
+    paths: ['.github/workflows/book.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy verified public handbook pages
+        run: |
+          set -eu
+          mkdir -p pages
+          origin='https://taichung-parking-114-09f15ebdc2.aaronfeng.chatgpt.site'
+          while read -r hash file; do
+            curl --retry 3 --max-time 40 -fsSL "$origin/$file" -o "$file"
+            echo "$hash  $file" | sha256sum -c -
+          done <<'MANIFEST'
+          0bb01c55a92e17db9511edb98dc1fc01b0c35254a950c09fd8124bf7c0dc1bec pages/1.webp
+          bbc5c865853e161d8459b52cf88b631251ee82d9f63fad3c04ebc96ff30104ff pages/10.webp
+          15ea876e8b2a36b60ad47d42900d7920f9cfe4c8a8034874e7b5d2555ea95830 pages/11.webp
+          9079babee59a884c2977859be199f722cd36633697e3f5004c673a49213f5a27 pages/12.webp
+          23b85a353ff54f7c881846a6ec30df03ea9e888e8d8183332082d2cffe4a4655 pages/13.webp
+          06b756a9d3588e3b792ed3bf7a4dec517d83fe66c7799f8595dd396ae2dacc6d pages/14.webp
+          b8bc2e8d4573137a8781cfdb1af264cfe5ad734fd524997633dfb8606186ca03 pages/15.webp
+          d3d4b4cd2f3e8fa4b199be7d0bfc4c40cf6e95005571f70794faba543dc88d2c pages/16.webp
+          41188150e44244fe5024abbbe1c1096d822d3deb6e461b139180698c3176aaa4 pages/17.webp
+          793a20492ea7a41836eb05ea55f3277e5139cc271baf120365e8f0e068c9259b pages/18.webp
+          68ad7cecdd7e210eda4faa2d319021ee7a1f55db18e24a051b431fa371ea5d83 pages/19.webp
+          3a681477dcdd8d0eb33ca9a33301cbb5a5e1a55904aa024e9828f9b4d6c237e9 pages/2.webp
+          78827ba5cee95d0a025f8379f3ec8a48f247b6610a9fcfa55f3bb2ad51e65d84 pages/20.webp
+          41b37fdff3fa9cb0eb1c68411cd5550b89528bd38d47f409283b51cfb0431399 pages/21.webp
+          a7417893269bf4631e856d16acc7d383096896b9d8761d5da30fc4c0bae38aa7 pages/22.webp
+          ce204f8797e64ce7f5e888a96da54d72b992f47a7a0b1a111269b74013e65a70 pages/5.webp
+          500fde56086d508325ae4b33fc210bd25eed41541fb607bcc567f8ff104d3631 pages/6.webp
+          75432a2a8e950369b0a0a8efbb0d3ebe2e794489910a08be7d99f5826469390a pages/7.webp
+          8711e8fd51431e23ec45f5d65464dd0978b97d2741a1ce8f2b0d63dd26189464 pages/8.webp
+          86277d3ff971e2861161aff01e18bff28b5b7805d043ff35148738f3b0dd1232 pages/9.webp
+          c41f5b6d8aa1010a8beaf3faa84ae2a0bf82e91d6d88e522f819949eeb6e75ce reader.css
+          535d8ba9321cdaf45c785231f75f1108a9e434143350cdb6062446afdee3dd08 turn.js
+          MANIFEST
+          curl -fsSL --retry 3 "$origin/" | sed '/^<script>(function()/,$d' > index.html
+          grep -q '</noscript>' index.html
+          echo '</body></html>' >> index.html
+          curl -fsSL --retry 3 "$origin/reader.js?v=2" -o reader.js
+          echo 'c700a9b2a3993696e32de8aa7f14a1092ad7d585b1691a61b63adbd4fc6b19c0  reader.js' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('reader.js')
+          f.write_text(f.read_text().replace("location.origin+'/'","new URL('./', location.href).href").replace("\ngo(-1);","\nconst p = Number(new URLSearchParams(location.search).get('p'));\ngo(Number.isInteger(p) && p>=1 && p<=36 ? p : -1);"))
+          PY
+          sudo apt-get update -qq
+          sudo apt-get install -y qrencode
+          for type in png svg; do
+            qrencode -l M -s 18 -m 4 -t "$type" -o "QR.$type" "https://fengshyhren-commits.github.io/parking-114/"
+          done
+          touch .nojekyll
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .nojekyll index.html reader.js turn.js reader.css pages QR.png QR.svg
+          git commit -m 'Publish 114 parking handbook with module overview link'
+          git push origin HEAD:main
